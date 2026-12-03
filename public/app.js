@@ -580,32 +580,48 @@ function groupStart(ctrl) {
   group = undefined;
   if (!ctrl.selKey || !selection.has(ctrl.selKey) || selection.size < 2) return;
   const fin = (db) => db !== undefined && db !== null && Number.isFinite(db);
-  if (!fin(ctrl.db)) return; // o fader puxado está em -∞: não dá para saber quanto os outros andam
+  const posOf = (st) => Number(st.fader.value);
   group = {
     leader: ctrl,
+    // líder com valor: os outros andam em dB (mantém a diferença entre eles);
+    // líder em -∞: todos andam pelo curso do fader
+    byDb: fin(ctrl.db),
     startDb: ctrl.db,
-    // quem está em -∞ fica parado (não dá para somar dB a "desligado")
-    members: [...selection.values()].filter((st) => st !== ctrl && fin(st.db)).map((st) => ({ strip: st, startDb: st.db })),
+    startPos: posOf(ctrl),
+    // quem está em -∞ acompanha pelo curso do fader (sobe junto, como pegar vários faders com a mão)
+    members: [...selection.values()].filter((st) => st !== ctrl).map((st) => ({ strip: st, startDb: fin(st.db) ? st.db : undefined, startPos: posOf(st) })),
     lastSent: 0,
   };
   for (const m of group.members) m.strip.dragging = true;
 }
 
+/** Valor de um membro do grupo para o movimento atual do líder. */
+function groupValue(m, dbDelta, posDelta) {
+  const map = groupMap(m.strip);
+  if (group.byDb && m.startDb !== undefined) return groupClamp(m.strip, m.startDb + dbDelta);
+  const pos = Math.max(0, Math.min(1000, m.startPos + posDelta));
+  return pos <= 0 ? (m.strip.map === GAIN_MAP ? -6 : null) : groupClamp(m.strip, map.toDb(pos));
+}
+
 function groupApply(db, final) {
   if (!group) return;
-  const delta = (db ?? -80) - group.startDb;
-  group.target = delta;
+  const dbDelta = group.byDb ? (db ?? -80) - group.startDb : 0;
+  const posDelta = Number(group.leader.fader.value) - group.startPos;
+  group.dbDelta = dbDelta;
+  group.posDelta = posDelta;
   const flush = () => {
     group.pending = undefined;
     group.lastSent = Date.now();
     for (const m of group.members) {
-      const v = groupClamp(m.strip, m.startDb + group.target);
+      const v = groupValue(m, group.dbDelta, group.posDelta);
+      // quem estava em -∞ e continua em -∞ não precisa de comando
+      if (v === null && m.startDb === undefined) continue;
       m.strip.sendDb(v);
     }
   };
   // a tela acompanha na hora; a mesa recebe com intervalo (e sempre o valor final)
   for (const m of group.members) {
-    const v = groupClamp(m.strip, m.startDb + delta);
+    const v = groupValue(m, dbDelta, posDelta);
     const map = groupMap(m.strip);
     m.strip.fader.value = String(Math.round(map.toPos(v)));
     m.strip.readout.textContent = map.fmt(v);
