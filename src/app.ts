@@ -297,6 +297,7 @@ export type Command =
   | { type: 'preset.delete'; id: string }
   | { type: 'scene.save'; bus: number; slot: number; name?: string }
   | { type: 'scene.clear'; bus: number; slot: number }
+  | { type: 'scene.rename'; bus: number; slot: number; name: string }
   | { type: 'sim.scene'; scene: Scene }
   | { type: 'sim.source'; key: string; delta: number }
   | { type: 'sim.reset' }
@@ -1309,6 +1310,21 @@ export class App {
         const preset = this.savePreset(c, name, current?.id, who);
         scenes[slot] = preset.id;
         this.dirty = true;
+        return;
+      }
+      case 'scene.rename': {
+        const c = this.requireBus(ctx, cmd.bus);
+        const slot = Number(cmd.slot);
+        if (!Number.isInteger(slot) || slot < 0 || slot >= SCENE_SLOTS) throw new CommandError('Cena inválida.');
+        const id = this.scenesOf(c.bus)[slot];
+        const p = id ? this.presets.get(id) : undefined;
+        if (!p) throw new CommandError('Essa cena ainda não foi gravada.');
+        const name = String(cmd.name ?? '').trim().slice(0, 40);
+        if (!name) throw new CommandError('Dê um nome à cena.');
+        // só o nome muda: os níveis gravados ficam como estão
+        this.presets.save({ ...p, name });
+        this.dirty = true;
+        this.event(`${who}: cena ${slot + 1} de ${this.labelOf(c.bus)} renomeada: "${p.name}" → "${name}"`);
         return;
       }
       case 'scene.clear': {

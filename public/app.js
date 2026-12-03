@@ -571,6 +571,7 @@ function renderScenes(bus, s) {
         <button type="button" class="scene-main" data-scene-load="${sc.id}" title="Carregar &quot;${escapeHtml(sc.name)}&quot; (fade suave)">
           <i class="scene-led"></i><span class="scene-num">${i + 1}</span><span class="scene-lcd">${escapeHtml(sc.name)}</span></button>
         <div class="scene-tools">
+          <button type="button" data-scene-rename="${i}" data-name="${escapeHtml(sc.name)}" title="Trocar o nome da cena (os níveis gravados não mudam)">NOME</button>
           <button type="button" data-scene-resave="${i}" data-name="${escapeHtml(sc.name)}" title="Regravar a cena com a mixagem atual">GRAVA</button>
           <button type="button" data-scene-clear="${i}" data-name="${escapeHtml(sc.name)}" title="Apagar a cena">APAGA</button>
         </div>
@@ -580,7 +581,7 @@ function renderScenes(bus, s) {
 }
 
 $('#mixer').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-scene-save], [data-scene-load], [data-scene-resave], [data-scene-clear]');
+  const b = e.target.closest('[data-scene-save], [data-scene-load], [data-scene-resave], [data-scene-clear], [data-scene-rename]');
   const bus = state?.bus;
   if (!b || !bus || state.layer) return;
   if (b.dataset.sceneLoad) {
@@ -591,6 +592,11 @@ $('#mixer').addEventListener('click', (e) => {
     if (name !== null) send({ type: 'scene.save', bus: bus.bus, slot, name: name.trim() || `Cena ${slot + 1}` });
   } else if (b.dataset.sceneResave !== undefined) {
     if (confirm(`Regravar a cena "${b.dataset.name}" com a mixagem atual de ${bus.label}?`)) send({ type: 'scene.save', bus: bus.bus, slot: Number(b.dataset.sceneResave) });
+  } else if (b.dataset.sceneRename !== undefined) {
+    const name = prompt(`Novo nome da cena "${b.dataset.name}":`, b.dataset.name);
+    if (name !== null && name.trim() && name.trim() !== b.dataset.name) {
+      send({ type: 'scene.rename', bus: bus.bus, slot: Number(b.dataset.sceneRename), name: name.trim() });
+    }
   } else if (b.dataset.sceneClear !== undefined) {
     if (confirm(`Apagar a cena "${b.dataset.name}"?`)) send({ type: 'scene.clear', bus: bus.bus, slot: Number(b.dataset.sceneClear) });
   }
@@ -741,7 +747,7 @@ function layoutStrips() {
     view.chGroup.style.minWidth = '';
   } else {
     view.scroll.style.removeProperty('--strip-w');
-    view.chGroup.style.minWidth = `${count * 42}px`; // só rola em tela bem estreita (a coluna das cenas também ocupa lugar)
+    view.chGroup.style.minWidth = `${count * 38}px`; // só rola em tela bem estreita (a coluna das cenas também ocupa lugar)
   }
   $('#bank').hidden = !(banked && count > n);
   updateBankLabel();

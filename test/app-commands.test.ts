@@ -227,6 +227,11 @@ describe('efeito acompanha a live + tempo de análise (programa inteiro, simulad
     // regravar mantém o nome e o mesmo preset
     app3.handle({ type: 'scene.save', bus: 7, slot: 1 }, a);
     expect(scenes()[1]).toEqual(cena);
+    // trocar o nome depois de gravada: só o nome muda
+    app3.handle({ type: 'scene.rename', bus: 7, slot: 1, name: 'Ministração' }, a);
+    expect(scenes()[1]).toEqual({ id: cena.id, name: 'Ministração' });
+    expect(() => app3.handle({ type: 'scene.rename', bus: 7, slot: 3, name: 'X' }, a)).toThrow(/ainda não foi gravada/);
+    expect(() => app3.handle({ type: 'scene.rename', bus: 7, slot: 1, name: '  ' }, a)).toThrow(/Dê um nome/);
     // apagar a cena apaga o preset
     app3.handle({ type: 'scene.clear', bus: 7, slot: 1 }, a);
     expect(scenes()[1]).toBeNull();
