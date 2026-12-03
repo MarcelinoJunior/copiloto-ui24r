@@ -453,6 +453,14 @@ function showTouch(strip) {
           ? 'retorno do efeito no salão (master)'
           : `retorno do efeito em ${state?.bus?.label ?? ''}`
         : 'volume geral da saída';
+  if (group?.leader === strip && group.byDb && group.dbDelta !== undefined) {
+    // faders juntos: mostra quanto TODOS andaram (o mesmo tanto de dB em cada um)
+    const d = group.dbDelta;
+    const n = group.members.length + 1;
+    const txt = Math.abs(d) < 0.05 ? `${n} faders juntos` : `${d > 0 ? '▲ +' : '▼ −'}${Math.abs(d).toFixed(1)} dB em todos os ${n} faders`;
+    box.innerHTML = `<span class="tn">${escapeHtml(strip.numText ?? '')}</span><span class="tname">${escapeHtml(strip.fullName ?? '')}</span><span class="tdb">${escapeHtml(strip.readout.textContent)} dB</span><span class="tsub tgrp">${escapeHtml(txt)}</span>`;
+    return;
+  }
   box.innerHTML = `<span class="tn">${escapeHtml(strip.numText ?? '')}</span><span class="tname">${escapeHtml(strip.fullName ?? '')}</span><span class="tdb">${escapeHtml(strip.readout.textContent)} dB</span><span class="tsub">${escapeHtml(what)}</span>`;
 }
 
@@ -629,6 +637,7 @@ function groupApply(db, final) {
     m.strip.fader.value = String(Math.round(map.toPos(v)));
     m.strip.readout.textContent = map.fmt(v);
   }
+  if (touched === group.leader) showTouch(group.leader);
   if (final) {
     clearTimeout(group.pending);
     flush();

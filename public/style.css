@@ -836,6 +836,7 @@ body.viewing-master .in-bus { color: var(--bad); }
 .touch .tname { font-size: 15px; font-weight: 800; }
 .touch .tdb { font-weight: 700; font-variant-numeric: tabular-nums; }
 .touch .tsub { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.touch .tsub.tgrp { color: #ffd34d; font-weight: 800; }
 .in-field { font-size: 13px; color: var(--muted); }
 .inbar select { height: 30px; font-size: 13px; padding: 0 8px; max-width: 220px; }
 .inbar .toggle-btn { height: 30px; padding-top: 0; padding-bottom: 0; }
