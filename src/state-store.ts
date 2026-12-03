@@ -14,6 +14,8 @@ export interface PersistedState {
   fxFollow?: Record<string, Record<string, boolean>>;
   modes?: Record<string, Mode>;
   activePresets?: Record<string, string>;
+  /** cenas de cada saída: 6 atalhos, cada um com o id de um preset (ou null) */
+  scenes?: Record<string, (string | null)[]>;
   levelSource?: { kind: 'vu' | 'usb'; device?: string; channels?: number };
   /** "efeito acompanha a live": diferença por efeito e canais ignorados */
   fxLink?: FxLinkState;

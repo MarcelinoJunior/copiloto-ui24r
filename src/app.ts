@@ -30,7 +30,7 @@ import {
   busLabel,
   primaryBus,
 } from './mixer/types.js';
-import type { PresetStore } from './preset-store.js';
+import type { Preset, PresetStore } from './preset-store.js';
 import type { SessionLog } from './session-log.js';
 import type { PersistedState, StateStore } from './state-store.js';
 import { FLOOR_DB, round1 } from './util/db.js';
@@ -133,6 +133,8 @@ export interface ViewedBus {
   averagingSec: number;
   /** força do ajuste automático: suave, moderado ou agressivo */
   intensity: Intensity;
+  /** 6 cenas (atalhos de preset) desta saída; null = vazia */
+  scenes: ({ id: string; name: string } | null)[];
   masterDB?: number;
   channels: ChannelSnapshot[];
   fx: FxSnapshot[];
@@ -293,6 +295,8 @@ export type Command =
   | { type: 'preset.save'; bus: number; name: string; id?: string }
   | { type: 'preset.load'; bus: number; id: string }
   | { type: 'preset.delete'; id: string }
+  | { type: 'scene.save'; bus: number; slot: number; name?: string }
+  | { type: 'scene.clear'; bus: number; slot: number }
   | { type: 'sim.scene'; scene: Scene }
   | { type: 'sim.source'; key: string; delta: number }
   | { type: 'sim.reset' }
@@ -1295,6 +1299,35 @@ export class App {
       case 'preset.load':
         this.loadPreset(this.requireBus(ctx, cmd.bus), cmd.id, who);
         return;
+      case 'scene.save': {
+        const c = this.requireBus(ctx, cmd.bus);
+        const slot = Number(cmd.slot);
+        if (!Number.isInteger(slot) || slot < 0 || slot >= SCENE_SLOTS) throw new CommandError('Cena inválida.');
+        const scenes = this.scenesOf(c.bus);
+        const current = scenes[slot] ? this.presets.get(scenes[slot]!) : undefined;
+        const name = String(cmd.name ?? '').trim() || current?.name || `Cena ${slot + 1}`;
+        const preset = this.savePreset(c, name, current?.id, who);
+        scenes[slot] = preset.id;
+        this.dirty = true;
+        return;
+      }
+      case 'scene.clear': {
+        const c = this.requireBus(ctx, cmd.bus);
+        const slot = Number(cmd.slot);
+        if (!Number.isInteger(slot) || slot < 0 || slot >= SCENE_SLOTS) throw new CommandError('Cena inválida.');
+        const scenes = this.scenesOf(c.bus);
+        const id = scenes[slot];
+        scenes[slot] = null;
+        const p = id ? this.presets.get(id) : undefined;
+        // a cena é um preset só desta saída: apagar a cena apaga o preset
+        if (p && Object.keys(p.auxes).every((b) => b === String(c.bus))) {
+          this.presets.delete(p.id);
+          if (this.persisted.activePresets?.[String(c.bus)] === p.id) delete this.persisted.activePresets[String(c.bus)];
+        }
+        this.dirty = true;
+        this.event(`${who}: cena ${slot + 1} de ${this.labelOf(c.bus)} apagada${p ? ` ("${p.name}")` : ''}`);
+        return;
+      }
       case 'preset.delete': {
         const p = this.presets.get(cmd.id);
         if (!p) throw new CommandError('Preset não encontrado.');
@@ -1303,6 +1336,9 @@ export class App {
         this.presets.delete(cmd.id);
         for (const [bus, id] of Object.entries(this.persisted.activePresets ?? {})) {
           if (id === cmd.id) delete this.persisted.activePresets![bus];
+        }
+        for (const list of Object.values(this.persisted.scenes ?? {})) {
+          for (let i = 0; i < list.length; i++) if (list[i] === cmd.id) list[i] = null;
         }
         this.dirty = true;
         this.event(`${who}: preset "${p.name}" apagado`);
@@ -1777,7 +1813,7 @@ export class App {
 
   // ---------- presets (por saída) ----------
 
-  private savePreset(c: BusController, name: string, id: string | undefined, who: string): void {
+  private savePreset(c: BusController, name: string, id: string | undefined, who: string): Preset {
     const cleanName = String(name ?? '').trim().slice(0, 40);
     if (!cleanName) throw new CommandError('Dê um nome ao preset.');
     const existing = id ? this.presets.get(id) : undefined;
@@ -1792,6 +1828,22 @@ export class App {
     this.dirty = true;
     this.event(`${who}: preset "${preset.name}" ${id ? 'atualizado' : 'salvo'} (${this.labelOf(c.bus)})`);
     this.log.write('preset-salvo', { id: preset.id, name: preset.name, bus: c.bus, quem: who });
+    return preset;
+  }
+
+  /** Cenas (6 atalhos por saída): cada botão aponta para um preset daquela saída. */
+  private scenesOf(bus: number): (string | null)[] {
+    const all = (this.persisted.scenes ??= {});
+    const list = (all[String(bus)] ??= []);
+    while (list.length < SCENE_SLOTS) list.push(null);
+    return list;
+  }
+
+  private sceneView(bus: number): ({ id: string; name: string } | null)[] {
+    return this.scenesOf(bus).map((id) => {
+      const p = id ? this.presets.get(id) : undefined;
+      return p && p.auxes[String(bus)] ? { id: p.id, name: p.name } : null;
+    });
   }
 
   private loadPreset(c: BusController, id: string, who: string): void {
@@ -1918,6 +1970,7 @@ export class App {
         mode: c.mode,
         averagingSec: c.leveler.averagingSec,
         intensity: c.leveler.intensity,
+        scenes: this.sceneView(c.bus),
         outDB: out === undefined ? undefined : round1(out),
         masterDB: c.masterDB === undefined || !Number.isFinite(c.masterDB) ? undefined : round1(c.masterDB),
         channels: c.leveler.snapshot(now),
@@ -2158,6 +2211,9 @@ const MIXER_WRITES = new Set(['setSendDB', 'setSendMute', 'setEqRaw', 'setFxSend
 const AVERAGING_OPTIONS = [5, 10, 20, 30, 60];
 
 /** Liberação de risco vale por 10 minutos. */
+/** Quantas cenas (atalhos de preset) cada saída tem. */
+const SCENE_SLOTS = 6;
+
 /** Por quanto tempo uma liberação de risco vale (minutos; o 1º é o padrão). */
 const RISK_ACK_MINUTES = [10, 60, 180];
 

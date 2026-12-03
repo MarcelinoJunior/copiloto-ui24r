@@ -207,4 +207,30 @@ describe('efeito acompanha a live + tempo de análise (programa inteiro, simulad
     expect(app3.snapshotFor(a).bus?.averagingSec).toBe(30);
     expect(() => app3.handle({ type: 'setAveraging', bus: 7, sec: 7 }, a)).toThrow(/inválido/);
   });
+
+  it('cenas: 6 atalhos por saída que gravam e carregam a mixagem daquele auxiliar', async () => {
+    const a = adm();
+    const scenes = () => app3.snapshotFor(a).bus!.scenes;
+    expect(scenes()).toHaveLength(6);
+    expect(scenes().every((x) => x === null)).toBe(true);
+    // grava a cena 2 com o VIOLÃO em -10
+    app3.handle({ type: 'setSend', bus: 7, key: 'i1', db: -10 }, a);
+    await until(() => app3.snapshotFor(a).bus?.channels.find((c) => c.key === 'i1')?.sendDB === -10);
+    app3.handle({ type: 'scene.save', bus: 7, slot: 1, name: 'Louvor' }, a);
+    const cena = scenes()[1]!;
+    expect(cena.name).toBe('Louvor');
+    // mexe e carrega a cena: volta para -10 (com fade)
+    app3.handle({ type: 'setSend', bus: 7, key: 'i1', db: -25 }, a);
+    await until(() => app3.snapshotFor(a).bus?.channels.find((c) => c.key === 'i1')?.sendDB === -25);
+    app3.handle({ type: 'preset.load', bus: 7, id: cena.id }, a);
+    await until(() => app3.snapshotFor(a).bus?.channels.find((c) => c.key === 'i1')?.sendDB === -10, 8000);
+    // regravar mantém o nome e o mesmo preset
+    app3.handle({ type: 'scene.save', bus: 7, slot: 1 }, a);
+    expect(scenes()[1]).toEqual(cena);
+    // apagar a cena apaga o preset
+    app3.handle({ type: 'scene.clear', bus: 7, slot: 1 }, a);
+    expect(scenes()[1]).toBeNull();
+    expect(app3.snapshotFor(a).presets.some((x) => x.id === cena.id)).toBe(false);
+    expect(() => app3.handle({ type: 'scene.save', bus: 7, slot: 6 }, a)).toThrow(/Cena inválida/);
+  });
 });

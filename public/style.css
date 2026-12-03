@@ -1160,3 +1160,29 @@ body[data-mode="master"] .strip { background: linear-gradient(180deg, #20252c, #
 .lim-hi::after { border-bottom-color: #4fd1ff; top: -8px; }
 .lim-lo::after { border-top-color: #4fd1ff; top: 0; }
 .lim[hidden] { display: none; }
+
+
+/* ================= direita: retornos + master na metade de cima, 6 cenas na de baixo ================= */
+
+.side-col { flex: 0 0 auto; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.side-strips { flex: 1 1 0; min-height: 0; display: flex; gap: 8px; }
+.side-col .scene-panel { flex: 1 1 0; }
+.scene-panel { min-height: 0; display: flex; flex-direction: column; gap: 5px; padding: 6px; border: 1px solid color-mix(in srgb, var(--mode) 40%, var(--line)); border-radius: 8px; background: #0b0e12; overflow: hidden; }
+.scene-panel[hidden] { display: none; }
+.scenes-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.scenes-title { font-size: 10px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: color-mix(in srgb, var(--mode) 70%, #fff); white-space: nowrap; }
+.scenes-hint { font-size: 9.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scenes-grid { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.scene { position: relative; min-height: 0; display: flex; }
+.scene-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); overflow: hidden; }
+.scene-main:hover { border-color: var(--ok); }
+.scene-num { font-size: 18px; font-weight: 900; line-height: 1.15; color: var(--muted); }
+.scene-name { max-width: 100%; font-size: 12px; font-weight: 700; line-height: 1.15; text-align: center; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.scene.empty .scene-main { border-style: dashed; background: transparent; color: var(--muted); }
+.scene.empty .scene-name { font-weight: 600; font-size: 11px; }
+.scene.on .scene-main { background: var(--ok); border-color: var(--ok); color: #03200f; box-shadow: 0 0 10px rgba(62, 207, 142, 0.4); }
+.scene.on .scene-num { color: #03200f; }
+.scene-tools { position: absolute; top: 3px; right: 3px; display: flex; gap: 2px; opacity: 0.55; transition: opacity 0.15s; }
+.scene:hover .scene-tools { opacity: 1; }
+.scene-tools button { width: 20px; height: 20px; padding: 0; font-size: 10px; line-height: 1; border-radius: 5px; background: rgba(0, 0, 0, 0.45); }
+.scene-tools button[data-scene-clear]:hover { border-color: var(--bad); color: var(--bad); }

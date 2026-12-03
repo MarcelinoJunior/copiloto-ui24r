@@ -285,8 +285,17 @@
     <section class="bus">
       <div class="strips mixer-view">
         <div class="ch-scroll"><div class="group ch-group"></div></div>
-        <div class="group fx-group"></div>
-        <div class="group master-group"></div>
+        <!-- direita: retornos dos efeitos e master da saída (metade de cima) + cenas (metade de baixo) -->
+        <div class="side-col">
+          <div class="side-strips">
+            <div class="group fx-group"></div>
+            <div class="group master-group"></div>
+          </div>
+          <section class="scene-panel" aria-label="Cenas desta saída">
+            <div class="scenes-head"><span class="scenes-title">Cenas</span><span class="scenes-hint">clique para carregar · 💾 grava</span></div>
+            <div class="scenes-grid"></div>
+          </section>
+        </div>
       </div>
       <div class="table-view">
         <table>

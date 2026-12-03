@@ -489,6 +489,8 @@ function ensureView(id, bus) {
       chGroup: $('.ch-group', node),
       fxGroup: $('.fx-group', node),
       masterGroup: $('.master-group', node),
+      scenes: $('.scene-panel', node),
+      scenesGrid: $('.scenes-grid', node),
       strips: new Map(),
       rows: new Map(),
       order: '',
@@ -543,8 +545,55 @@ function renderBus(bus, s) {
 
   const master = getStrip('master', () => createMasterStrip(bus), view.masterGroup);
   updateMasterStrip(master, bus);
+  view.scenes.hidden = false;
+  renderScenes(bus, s);
   if (touched) showTouch(touched); // valor do canal destacado acompanha a mesa
 }
+
+// ---------- cenas: 6 atalhos de preset por saída, embaixo dos retornos e do master ----------
+
+function renderScenes(bus, s) {
+  const grid = view.scenesGrid;
+  const scenes = bus.scenes ?? [];
+  const sig = JSON.stringify([bus.bus, scenes, s.activePresetId]);
+  if (grid.dataset.sig === sig) return;
+  grid.dataset.sig = sig;
+  $('.scenes-title', view.scenes).textContent = `Cenas de ${bus.bus === MASTER_BUS ? 'MASTER' : bus.label}`;
+  grid.innerHTML = scenes
+    .map((sc, i) => {
+      if (!sc) {
+        return `<div class="scene empty"><button type="button" class="scene-main" data-scene-save="${i}" title="Gravar a mixagem atual de ${escapeHtml(bus.label)} na cena ${i + 1}">
+          <span class="scene-num">${i + 1}</span><span class="scene-name">＋ gravar</span></button></div>`;
+      }
+      const on = sc.id === s.activePresetId;
+      return `<div class="scene${on ? ' on' : ''}">
+        <button type="button" class="scene-main" data-scene-load="${sc.id}" title="Carregar &quot;${escapeHtml(sc.name)}&quot; (fade suave)">
+          <span class="scene-num">${i + 1}</span><span class="scene-name">${escapeHtml(sc.name)}</span></button>
+        <div class="scene-tools">
+          <button type="button" data-scene-resave="${i}" data-name="${escapeHtml(sc.name)}" title="Regravar a cena com a mixagem atual">💾</button>
+          <button type="button" data-scene-clear="${i}" data-name="${escapeHtml(sc.name)}" title="Apagar a cena">✕</button>
+        </div>
+      </div>`;
+    })
+    .join('');
+}
+
+$('#mixer').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-scene-save], [data-scene-load], [data-scene-resave], [data-scene-clear]');
+  const bus = state?.bus;
+  if (!b || !bus || state.layer) return;
+  if (b.dataset.sceneLoad) {
+    send({ type: 'preset.load', bus: bus.bus, id: b.dataset.sceneLoad });
+  } else if (b.dataset.sceneSave !== undefined) {
+    const slot = Number(b.dataset.sceneSave);
+    const name = prompt(`Nome da cena ${slot + 1} de ${bus.label} (ex.: "Louvor", "Pregação"):`, `Cena ${slot + 1}`);
+    if (name !== null) send({ type: 'scene.save', bus: bus.bus, slot, name: name.trim() || `Cena ${slot + 1}` });
+  } else if (b.dataset.sceneResave !== undefined) {
+    if (confirm(`Regravar a cena "${b.dataset.name}" com a mixagem atual de ${bus.label}?`)) send({ type: 'scene.save', bus: bus.bus, slot: Number(b.dataset.sceneResave) });
+  } else if (b.dataset.sceneClear !== undefined) {
+    if (confirm(`Apagar a cena "${b.dataset.name}"?`)) send({ type: 'scene.clear', bus: bus.bus, slot: Number(b.dataset.sceneClear) });
+  }
+});
 
 // ---------- camadas: ganho das entradas e envios para um efeito ----------
 
@@ -578,6 +627,7 @@ function renderLayer(layer, s) {
     layoutStrips();
   }
   view.fxGroup.hidden = true;
+  view.scenes.hidden = true; // cenas são das saídas (não do ganho nem dos efeitos)
   if (layer.ret) updateReturnStrip(getStrip('ret', () => createReturnStrip(layer), view.masterGroup), layer.ret);
   if (touched) showTouch(touched);
 }
