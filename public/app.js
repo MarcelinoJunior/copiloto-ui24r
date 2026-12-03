@@ -567,9 +567,12 @@ function selectStrip(strip, on) {
   strip.el.classList.toggle('sel', on);
 }
 
+let anchor; // último canal clicado: ponto de partida do Shift + clique
+
 function clearSelection() {
   for (const st of selection.values()) st.el.classList.remove('sel');
   selection.clear();
+  anchor = undefined;
   if (!touched) showTouch(undefined);
 }
 
@@ -660,8 +663,10 @@ function groupEnd(ctrl, db) {
   mixer.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || e.target.closest('input, select, .gear-btn, .strip-btns, .scene-panel')) return;
     if (!e.target.closest('.ch-group')) return;
-    start = { x: e.clientX, y: e.clientY, shift: e.shiftKey, strip: stripAt(e.target) };
+    start = { x: e.clientX, y: e.clientY, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, strip: stripAt(e.target) };
   });
+  // faixas visíveis na ordem da tela (para o Shift + clique pegar o intervalo)
+  const visibleOrder = () => [...view.chGroup.children].map((el) => [...view.strips.values()].find((st) => st.el === el)).filter((st) => st?.selKey && !st.el.hidden);
   window.addEventListener('pointermove', (e) => {
     if (!start) return;
     if (!band && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
@@ -686,8 +691,26 @@ function groupEnd(ctrl, db) {
       }
       band.remove();
       band = undefined;
-    } else if (start.shift && start.strip) {
-      selectStrip(start.strip, !selection.has(start.strip.selKey));
+    } else if (start.strip?.selKey) {
+      const st = start.strip;
+      if (start.shift && anchor && view.strips.get(anchor.selKey) === anchor) {
+        // Shift + clique: todos entre o primeiro clicado e este (como numa planilha)
+        const order = visibleOrder();
+        const a = order.indexOf(anchor);
+        const b = order.indexOf(st);
+        if (a >= 0 && b >= 0) for (const s of order.slice(Math.min(a, b), Math.max(a, b) + 1)) selectStrip(s, true);
+      } else if (start.ctrl || start.shift) {
+        // Ctrl + clique: marca/desmarca só este (e ele vira o ponto de partida)
+        selectStrip(st, !selection.has(st.selKey));
+        anchor = st;
+      } else if (selection.size === 1 && selection.has(st.selKey)) {
+        clearSelection(); // clicar de novo no único selecionado desmarca
+      } else {
+        // clique simples: seleciona este canal (amarelo) como ponto de partida
+        clearSelection();
+        selectStrip(st, true);
+        anchor = st;
+      }
     } else if (!start.shift) {
       clearSelection();
     }

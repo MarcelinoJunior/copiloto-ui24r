@@ -1320,3 +1320,12 @@ body[data-mode="master"] .mixer { background: linear-gradient(180deg, #121417, #
 .strip.sel .strip-top { background: linear-gradient(180deg, #ffd34d 0 3px, #2a2410 3px 100%); }
 .sel-band { position: fixed; z-index: 30; pointer-events: none; border: 1px dashed #ffd34d; background: rgba(255, 211, 77, 0.12); border-radius: 3px; }
 .ch-group .strip { user-select: none; }
+/* canal selecionado: o cursor do fader e o trilho também ficam amarelos (fica claro que vão mexer juntos) */
+.strip.sel .fader::-webkit-slider-thumb {
+  background:
+    linear-gradient(180deg, transparent 46%, #2a2000 46%, #2a2000 54%, transparent 54%),
+    repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 3px),
+    linear-gradient(90deg, #c9a21a 0%, #ffe07a 35%, #fff1b0 50%, #ffd34d 65%, #b8900f 100%);
+  box-shadow: 0 0 8px rgba(255, 211, 77, 0.75), 0 2px 3px rgba(0, 0, 0, 0.7);
+}
+.strip.sel .fader::-webkit-slider-runnable-track { border-color: #8a6d12; box-shadow: inset 0 0 3px rgba(0, 0, 0, 0.9), 0 0 4px rgba(255, 211, 77, 0.45); }
