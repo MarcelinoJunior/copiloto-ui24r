@@ -1314,3 +1314,9 @@ body[data-mode="master"] .mixer { background: linear-gradient(180deg, #121417, #
 
 /* faixa pode ficar um pouco mais estreita para os 24 canais caberem sem rolagem ao lado das cenas */
 .ch-group .strip { min-width: 36px; }
+
+/* vários faders juntos: faixa marcada e o retângulo de seleção */
+.strip.sel { border-color: #ffd34d; box-shadow: 0 0 0 2px #ffd34d, 0 0 14px rgba(255, 211, 77, 0.45); }
+.strip.sel .strip-top { background: linear-gradient(180deg, #ffd34d 0 3px, #2a2410 3px 100%); }
+.sel-band { position: fixed; z-index: 30; pointer-events: none; border: 1px dashed #ffd34d; background: rgba(255, 211, 77, 0.12); border-radius: 3px; }
+.ch-group .strip { user-select: none; }

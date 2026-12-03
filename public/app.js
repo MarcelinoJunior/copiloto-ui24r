@@ -339,6 +339,7 @@ function render() {
   if (view && view.id !== viewId) {
     view.node.remove();
     view = undefined;
+    clearSelection();
     showTouch(undefined);
   }
   if (layer) renderLayer(layer, s);
@@ -426,7 +427,10 @@ function showTouch(strip) {
   const box = $('#touch');
   if (!strip) {
     box.className = 'touch idle';
-    box.textContent = 'Passe o mouse ou arraste um fader para ver qual entrada é';
+    box.textContent =
+      selection.size > 1
+        ? `${selection.size} faders juntos: mexa em um deles e todos andam igual · Esc limpa`
+        : 'Passe o mouse ou arraste um fader para ver qual entrada é';
     return;
   }
   strip.el.classList.add('is-touch');
@@ -550,6 +554,136 @@ function renderBus(bus, s) {
   if (touched) showTouch(touched); // valor do canal destacado acompanha a mesa
 }
 
+// ---------- vários faders juntos: Shift + clique ou arrastar um retângulo; mexer em um move todos ----------
+
+const selection = new Map(); // selKey → faixa
+const GROUP_THROTTLE_MS = 160; // no máximo ~6 envios por segundo por fader enquanto arrasta (não sobrecarrega a mesa)
+let group; // { leader, startDb, members: [{ strip, startDb }], lastSent, pending, target }
+
+function selectStrip(strip, on) {
+  if (!strip?.selKey) return;
+  if (on) selection.set(strip.selKey, strip);
+  else selection.delete(strip.selKey);
+  strip.el.classList.toggle('sel', on);
+}
+
+function clearSelection() {
+  for (const st of selection.values()) st.el.classList.remove('sel');
+  selection.clear();
+  if (!touched) showTouch(undefined);
+}
+
+const groupMap = (st) => st.map ?? { toDb: posToDb, toPos: dbToPos, fmt: fmtSend };
+const groupClamp = (st, db) => (st.map === GAIN_MAP ? Math.max(-6, Math.min(57, db)) : db <= -80 ? null : Math.min(10, db));
+
+function groupStart(ctrl) {
+  group = undefined;
+  if (!ctrl.selKey || !selection.has(ctrl.selKey) || selection.size < 2) return;
+  const fin = (db) => db !== undefined && db !== null && Number.isFinite(db);
+  if (!fin(ctrl.db)) return; // o fader puxado está em -∞: não dá para saber quanto os outros andam
+  group = {
+    leader: ctrl,
+    startDb: ctrl.db,
+    // quem está em -∞ fica parado (não dá para somar dB a "desligado")
+    members: [...selection.values()].filter((st) => st !== ctrl && fin(st.db)).map((st) => ({ strip: st, startDb: st.db })),
+    lastSent: 0,
+  };
+  for (const m of group.members) m.strip.dragging = true;
+}
+
+function groupApply(db, final) {
+  if (!group) return;
+  const delta = (db ?? -80) - group.startDb;
+  group.target = delta;
+  const flush = () => {
+    group.pending = undefined;
+    group.lastSent = Date.now();
+    for (const m of group.members) {
+      const v = groupClamp(m.strip, m.startDb + group.target);
+      m.strip.sendDb(v);
+    }
+  };
+  // a tela acompanha na hora; a mesa recebe com intervalo (e sempre o valor final)
+  for (const m of group.members) {
+    const v = groupClamp(m.strip, m.startDb + delta);
+    const map = groupMap(m.strip);
+    m.strip.fader.value = String(Math.round(map.toPos(v)));
+    m.strip.readout.textContent = map.fmt(v);
+  }
+  if (final) {
+    clearTimeout(group.pending);
+    flush();
+    return;
+  }
+  const wait = GROUP_THROTTLE_MS - (Date.now() - group.lastSent);
+  if (wait <= 0) flush();
+  else if (!group.pending) group.pending = setTimeout(flush, wait);
+}
+
+function groupMove(ctrl, db) {
+  if (group?.leader === ctrl) groupApply(db, false);
+}
+
+function groupEnd(ctrl, db) {
+  if (group?.leader !== ctrl) return;
+  groupApply(db, true);
+  const members = group.members;
+  group = undefined;
+  setTimeout(() => members.forEach((m) => (m.strip.dragging = false)), 400);
+}
+
+// Shift + clique numa faixa marca/desmarca; arrastar pela área das faixas desenha o retângulo de seleção
+(function bindSelection() {
+  const mixer = $('#mixer');
+  let start; // { x, y, shift, strip }
+  let band;
+  const stripAt = (target) => {
+    const el = target.closest('.ch-group .strip');
+    return el && view ? [...view.strips.values()].find((st) => st.el === el) : undefined;
+  };
+  mixer.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('input, select, .gear-btn, .strip-btns, .scene-panel')) return;
+    if (!e.target.closest('.ch-group')) return;
+    start = { x: e.clientX, y: e.clientY, shift: e.shiftKey, strip: stripAt(e.target) };
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!start) return;
+    if (!band && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
+    if (!band) {
+      band = document.createElement('div');
+      band.className = 'sel-band';
+      document.body.append(band);
+      if (!start.shift) clearSelection();
+    }
+    const x1 = Math.min(start.x, e.clientX), x2 = Math.max(start.x, e.clientX);
+    const y1 = Math.min(start.y, e.clientY), y2 = Math.max(start.y, e.clientY);
+    Object.assign(band.style, { left: `${x1}px`, top: `${y1}px`, width: `${x2 - x1}px`, height: `${y2 - y1}px` });
+  });
+  window.addEventListener('pointerup', (e) => {
+    if (!start) return;
+    if (band) {
+      const r = band.getBoundingClientRect();
+      for (const st of view?.strips.values() ?? []) {
+        if (!st.selKey || st.el.hidden) continue;
+        const b = st.el.getBoundingClientRect();
+        if (b.right >= r.left && b.left <= r.right && b.bottom >= r.top && b.top <= r.bottom) selectStrip(st, true);
+      }
+      band.remove();
+      band = undefined;
+    } else if (start.shift && start.strip) {
+      selectStrip(start.strip, !selection.has(start.strip.selKey));
+    } else if (!start.shift) {
+      clearSelection();
+    }
+    start = undefined;
+    if (!touched) showTouch(undefined);
+    else showTouch(touched);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && selection.size && $('#detail').hidden) clearSelection();
+  });
+})();
+
 // ---------- cenas: 6 atalhos de preset por saída, embaixo dos retornos e do master ----------
 
 function renderScenes(bus, s) {
@@ -662,10 +796,14 @@ function createLayerStrip(layer, ch) {
       const msg = `${on ? 'LIGAR' : 'Desligar'} o phantom +48V de ${strip.fullName}?\n\nLigar ou desligar com o canal aberto dá estalo no salão, na live e nos fones: abaixe o canal antes.`;
       if (confirm(msg)) send({ type: 'setPhantom', key: ch.key, on });
     });
-    bindFader(strip, (db) => send({ type: 'setGain', key: ch.key, db }));
+    strip.sendDb = (db) => send({ type: 'setGain', key: ch.key, db });
+    bindFader(strip, strip.sendDb);
+    strip.selKey = ch.key;
   } else {
     strip.mute.style.visibility = 'hidden';
-    bindFader(strip, (db) => send({ type: 'setFxSend', fx: layer.id, key: ch.key, db }));
+    strip.sendDb = (db) => send({ type: 'setFxSend', fx: layer.id, key: ch.key, db });
+    bindFader(strip, strip.sendDb);
+    strip.selKey = ch.key;
   }
   bindTouch(strip);
   return strip;
@@ -783,9 +921,14 @@ function bindFader(ctrl, onValue) {
   const push = () => {
     lastSent = Date.now();
     pending = undefined;
-    onValue((ctrl.map?.toDb ?? posToDb)(Number(f.value)));
+    const db = (ctrl.map?.toDb ?? posToDb)(Number(f.value));
+    onValue(db);
+    groupMove(ctrl, db, false);
   };
-  f.addEventListener('pointerdown', () => (ctrl.dragging = true));
+  f.addEventListener('pointerdown', () => {
+    ctrl.dragging = true;
+    groupStart(ctrl);
+  });
   f.addEventListener('input', () => {
     ctrl.dragging = true;
     ctrl.readout.textContent = (ctrl.map?.fmt ?? fmtSend)((ctrl.map?.toDb ?? posToDb)(Number(f.value)));
@@ -798,6 +941,7 @@ function bindFader(ctrl, onValue) {
       clearTimeout(pending);
       push();
     }
+    groupEnd(ctrl, (ctrl.map?.toDb ?? posToDb)(Number(f.value)));
     setTimeout(() => (ctrl.dragging = false), 400);
   };
   f.addEventListener('change', release);
@@ -807,6 +951,7 @@ function bindFader(ctrl, onValue) {
 
 /** Atualiza a posição do fader a partir da mesa; destaca quando algo (o software) moveu. */
 function setFader(ctrl, db) {
+  ctrl.db = db;
   if (ctrl.dragging) return;
   const pos = Math.round((ctrl.map?.toPos ?? dbToPos)(db));
   if (ctrl.lastValue !== undefined && ctrl.lastValue !== pos) {
@@ -964,7 +1109,9 @@ function createChannelStrip(bus, ch) {
   strip.gear.addEventListener('click', () => openDetail(ch.key));
   bindMute(strip, bus, ch.key);
   strip.fxl.addEventListener('click', () => send({ type: 'fxlink.ignore', key: ch.key, ignored: strip.fxl.classList.contains('on') }));
-  bindFader(strip, (db) => send({ type: 'setSend', bus: bus.bus, key: ch.key, db }));
+  strip.sendDb = (db) => send({ type: 'setSend', bus: bus.bus, key: ch.key, db });
+  bindFader(strip, strip.sendDb);
+  strip.selKey = ch.key;
   strip.kind = 'ch';
   bindTouch(strip);
   return strip;
