@@ -559,19 +559,20 @@ function renderScenes(bus, s) {
   if (grid.dataset.sig === sig) return;
   grid.dataset.sig = sig;
   $('.scenes-title', view.scenes).textContent = `Cenas de ${bus.bus === MASTER_BUS ? 'MASTER' : bus.label}`;
+  // teclas como as de mesa: LED (acende na cena ativa), número gravado e o nome num visor
   grid.innerHTML = scenes
     .map((sc, i) => {
       if (!sc) {
         return `<div class="scene empty"><button type="button" class="scene-main" data-scene-save="${i}" title="Gravar a mixagem atual de ${escapeHtml(bus.label)} na cena ${i + 1}">
-          <span class="scene-num">${i + 1}</span><span class="scene-name">＋ gravar</span></button></div>`;
+          <i class="scene-led"></i><span class="scene-num">${i + 1}</span><span class="scene-lcd">vazia · gravar</span></button></div>`;
       }
       const on = sc.id === s.activePresetId;
       return `<div class="scene${on ? ' on' : ''}">
         <button type="button" class="scene-main" data-scene-load="${sc.id}" title="Carregar &quot;${escapeHtml(sc.name)}&quot; (fade suave)">
-          <span class="scene-num">${i + 1}</span><span class="scene-name">${escapeHtml(sc.name)}</span></button>
+          <i class="scene-led"></i><span class="scene-num">${i + 1}</span><span class="scene-lcd">${escapeHtml(sc.name)}</span></button>
         <div class="scene-tools">
-          <button type="button" data-scene-resave="${i}" data-name="${escapeHtml(sc.name)}" title="Regravar a cena com a mixagem atual">💾</button>
-          <button type="button" data-scene-clear="${i}" data-name="${escapeHtml(sc.name)}" title="Apagar a cena">✕</button>
+          <button type="button" data-scene-resave="${i}" data-name="${escapeHtml(sc.name)}" title="Regravar a cena com a mixagem atual">GRAVA</button>
+          <button type="button" data-scene-clear="${i}" data-name="${escapeHtml(sc.name)}" title="Apagar a cena">APAGA</button>
         </div>
       </div>`;
     })
@@ -740,7 +741,7 @@ function layoutStrips() {
     view.chGroup.style.minWidth = '';
   } else {
     view.scroll.style.removeProperty('--strip-w');
-    view.chGroup.style.minWidth = `${count * 48}px`; // em tela estreita, rola em vez de espremer
+    view.chGroup.style.minWidth = `${count * 42}px`; // só rola em tela bem estreita (a coluna das cenas também ocupa lugar)
   }
   $('#bank').hidden = !(banked && count > n);
   updateBankLabel();

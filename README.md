@@ -141,7 +141,7 @@ A tela vai de cima para baixo, com o máximo de espaço para os faders: barra de
 - **fader**, que é o envio para a saída e fica laranja quando o software mexe. Com o ajuste automático ligado (Suave, Moderado ou Agressivo), **duas barrinhas azuis** no trilho mostram até onde o ajuste pode descer e subir aquele canal (mais afastadas quanto mais forte o ajuste);
 - valor e correção.
 
-No canto direito, na **metade de cima**, ficam os **retornos dos efeitos** nesta saída (faixas rosa; o Copiloto não mexe neles sozinho) e o **master** da saída. Na **metade de baixo** ficam as **6 cenas** daquela saída: clique numa cena vazia (**＋ gravar**) para guardar os níveis atuais do auxiliar com um nome (ex.: Louvor, Pregação); clique numa cena gravada para carregá-la com fade suave (a ativa fica verde); 💾 regrava e ✕ apaga. Cada cena também aparece entre os presets da saída.
+No canto direito, na **metade de cima**, ficam os **retornos dos efeitos** nesta saída (faixas rosa; o Copiloto não mexe neles sozinho) e o **master** da saída. Na **metade de baixo** ficam as **6 cenas** daquela saída: são teclas como as de mesa, com LED e um visor com o nome. Clique numa cena vazia (visor "vazia · gravar") para guardar os níveis atuais do auxiliar com um nome (ex.: Louvor, Pregação); clique numa cena gravada para carregá-la com fade suave (o LED da ativa acende em verde); **GRAVA** regrava e **APAGA** apaga. Cada cena também aparece entre os presets da saída.
 
 **Controles** (na linha de cima, ao lado do quadro "qual entrada é"), cada um numa caixa com cor própria; o botão **?** explica cada uma:
 
